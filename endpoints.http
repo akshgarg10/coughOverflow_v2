@@ -1,3 +1,16 @@
 @baseUrl = http://localhost:6400
 ### Health
 GET {{baseUrl}}/api/v1/health
+
+
+### GET
+GET {{baseUrl}}/api/v1/labs/results/123456789?status=covid
+
+###Post
+POST {{baseUrl}}/api/v1/addData
+Content-Type: application/json
+
+{
+    "lab_id": "123456789",
+    "status":"covid"
+}
