@@ -4,7 +4,10 @@ GET {{baseUrl}}/api/v1/health
 
 
 ### GET
-GET {{baseUrl}}/api/v1/labs/results/3?limit=3&offset=2
+GET {{baseUrl}}/api/v1/labs/results/3
+
+### GET
+GET {{baseUrl}}/api/v1/labs/results/3/summary
 
 ###Post
 POST {{baseUrl}}/api/v1/addData
@@ -12,5 +15,8 @@ Content-Type: application/json
 
 {
     "lab_id": "3",
-    "status":"healthy"
+    "status":"pending",
+    "patient_id":"1"
 }
+
+

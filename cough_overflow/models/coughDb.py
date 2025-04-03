@@ -1,6 +1,6 @@
 import datetime
 
-from. import db
+from . import db
 
 class coughDatabase(db.Model):
     __tablename__ = 'coughTable'
