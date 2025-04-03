@@ -5,7 +5,8 @@ from. import db
 class coughDatabase(db.Model):
     __tablename__ = 'coughTable'
 
-    lab_id = db.Column(db.String, primary_key=True)
+    request_id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    lab_id = db.Column(db.String, nullable=False)
     limit = db.Column(db.Integer, nullable=True, default=100)
     offset = db.Column(db.Integer, nullable=True, default=0)
     start = db.Column(db.DateTime, nullable=True)
@@ -17,6 +18,7 @@ class coughDatabase(db.Model):
 
     def to_dict(self):
         return {
+            'request_id': self.request_id,
             'lab_id': self.lab_id,
             'limit': self.limit,
             'offset': self.offset,
@@ -28,4 +30,4 @@ class coughDatabase(db.Model):
         }
     
     def __rep__(self):
-        return f'<coughDatabase lab_id={self.lab_id}, limit={self.limit}, offset={self.offset}, start={self.start}, end={self.end}, patient_id={self.patient_id}, status={self.status}, urgent={self.urgent}>'
+        return f'<coughDatabase request_id={self.request_id}, lab_id={self.lab_id}, limit={self.limit}, offset={self.offset}, start={self.start}, end={self.end}, patient_id={self.patient_id}, status={self.status}, urgent={self.urgent}>'

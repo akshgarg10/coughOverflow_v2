@@ -13,6 +13,7 @@ def health():
 
 @api.route('/labs/results/<string:lab_id>', methods=['GET'])
 def jobs(lab_id):
+
     
     cough_table = coughDatabase.query.filter_by(lab_id=lab_id)
 
@@ -25,7 +26,7 @@ def jobs(lab_id):
     invalid_params = received_params - allowed_params
     if invalid_params:
         return jsonify({"error": f"Invalid parameters: {', '.join(invalid_params)}"}), 400
-
+    
     start = request.args.get('start')
     end = request.args.get('end')
     patient_id = request.args.get('patient_id')
@@ -46,7 +47,7 @@ def jobs(lab_id):
         start_date = datetime.fromisoformat(start.replace("Z", "+00:00"))
         cough_table = cough_table.filter(coughDatabase.start >= start_date)
     if end:
-        end_date = datetime.fromisoformat(start.replace("Z", "+00:00"))
+        end_date = datetime.fromisoformat(end.replace("Z", "+00:00"))
         cough_table = cough_table.filter(coughDatabase.end <= end_date)
     if patient_id:
         cough_table = cough_table.filter(coughDatabase.patient_id==patient_id)
@@ -61,12 +62,13 @@ def jobs(lab_id):
 
 
 
-# @api.route('/addData', methods=['POST'])
-# def create_add():
-#     data = coughDatabase(
-#         lab_id = request.json.get('lab_id'),
-#         status = request.json.get('status')
-#     )
-#     db.session.add(data)
-#     db.session.commit()
-#     return jsonify(data.to_dict()), 201
+@api.route('/addData', methods=['POST'])
+def create_add():
+    data = coughDatabase(
+        # request_id = request.json.get('request_id'),
+        lab_id = request.json.get('lab_id'),
+        status = request.json.get('status')
+    )
+    db.session.add(data)
+    db.session.commit()
+    return jsonify(data.to_dict()), 201

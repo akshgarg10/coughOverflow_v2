@@ -1,0 +1,20 @@
+ services: 
+   database: 
+    image: postgres:latest 
+    restart: always 
+    environment: 
+      POSTGRES_PASSWORD: verySecretPassword 
+      POSTGRES_USER: administrator 
+      POSTGRES_DB: cough_overflow
+    volumes: 
+      - ./data/db:/var/lib/postgresql/data 
+   app: 
+    build: . 
+    restart: always 
+    environment: 
+      SQLALCHEMY_DATABASE_URI: "postgresql:\ 
+       //administrator:verySecretPassword@database:5432/cough_overflow" 
+    ports: 
+      - "8080:8080" 
+    depends_on: 
+      - database
