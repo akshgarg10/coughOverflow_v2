@@ -23,7 +23,7 @@ POST {{baseUrl}}/api/v1/addData
 Content-Type: application/json
 
 {
-    "lab_id": "1",
+    "lab_id": "4CT41211",
     "status":"covid",
     "patient_id":"12345"
 }

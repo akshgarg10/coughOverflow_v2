@@ -75,7 +75,11 @@ def jobs(lab_id):
 @api.route('/labs/results/<string:lab_id>/summary', methods=['GET'])
 def getSummary(lab_id):
     try:
+        # if lab_id not in valid_labs:
+        #     return jsonify({"error": "Invalid lab identifier."}), 404
+        
         summary_data = coughDatabase.query.filter_by(lab_id=lab_id)
+
         if not summary_data.first():
             return jsonify({"error": "Lab identifier does not correspond to a known lab"}), 404
         
@@ -102,6 +106,9 @@ def getSummary(lab_id):
                 return jsonify({"error": "Invalid end date format. Must be in RFC3339 format."}), 400
             end_date = datetime.fromisoformat(end.replace("Z", "+00:00"))
             summary_data = summary_data.filter(coughDatabase.end <= end_date)
+        
+        generated_at_2 = datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ')
+        
 
         result={
             "lab_id": lab_id,
@@ -111,7 +118,7 @@ def getSummary(lab_id):
             "healthy": summary_data.filter_by(status="healthy").count(),
             "failed": summary_data.filter_by(status="failed").count(),
             "urgent": summary_data.filter_by(urgent=True).count(),
-            "generated_at": datetime.utcnow().isoformat() + "Z"
+            "generated_at": generated_at_2
         }
         return jsonify (result), 200
     except Exception as e:
@@ -222,7 +229,7 @@ def imgPost():
         image_data = request.json.get('image')
 
         if image_data not in valid_labs:
-            return jsonify({"error": "not a valid lab"}), 400
+            return jsonify({"error": "invalid_lab_id"}), 400
         if not image_data:
             return jsonify({"error": "Image data is required"}), 400
         
@@ -271,13 +278,15 @@ def imgPost():
         db.session.rollback()
         return jsonify({"error": "Database error", "message": str(e)}), 500
 
-@api.route('/api/v1/analysis', methods=['PUT'])
+@api.route('analysis', methods=['PUT'])
 def update_lab():
     try:
         request_id = request.args.get('request_id')
         lab_id = request.args.get('lab_id')
-        if not request_id or not lab_id:
-            return jsonify({"error": "Both request_id and lab_id are required."}), 400
+        if not request_id :
+            return jsonify({"error": "request_id is required."}), 400
+        if not lab_id:
+            return jsonify({"error": "lab_id is required."}), 400
         
         try:
             uuid.UUID(request_id)
