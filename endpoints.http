@@ -13,7 +13,10 @@ GET {{baseUrl}}/api/v1/labs/results/3
 GET {{baseUrl}}/api/v1/labs
 
 ### GET
-GET {{baseUrl}}/api/v1/analysis?request_id=2a5041a8-a152-4071-88c7-d5d3297dfe52
+GET {{baseUrl}}/api/v1/labs/results/1/summary
+
+### GET
+GET {{baseUrl}}/api/v1/analysis?request_id=31c9224b-0977-41e7-9924-811693fd8c19
 
 ###Post
 POST {{baseUrl}}/api/v1/addData

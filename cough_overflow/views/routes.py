@@ -9,6 +9,7 @@ import os
 import base64
 from io import BytesIO
 from PIL import Image
+import uuid
 
 api = Blueprint('api', __name__, url_prefix='/api/v1')
 
@@ -181,30 +182,30 @@ def getData():
     return jsonify([result.to_dict() for result in results]), 200
 
 
-# @api.route('/analysis', methods=['GET'])
-# def getAnalysis():
-#     try:
-#         request_id = request.args.get('request_id')
-#         if not request_id:
-#             return jsonify({"error": "request_id is required"}), 400
+@api.route('/analysis', methods=['GET'])
+def getAnalysis():
+    try:
+        request_id = request.args.get('request_id')
+        if not request_id:
+            return jsonify({"error": "request_id is required"}), 404
 
-#         analysis = coughDatabase.query.filter_by(request_id=request_id).first()
-#         if not analysis:
-#             return jsonify({"error": "Analysis request identifier does not correspond to any submitted analysis requests."}), 404
+        analysis = coughDatabase.query.filter_by(request_id=request_id).first()
+        if not analysis:
+            return jsonify({"error": "Analysis request identifier does not correspond to any submitted analysis requests."}), 404
 
-#         result = {
-#             "request_id": analysis.request_id,
-#             "lab_id": analysis.lab_id,
-#             "patient_id": analysis.patient_id,
-#             "result": analysis.status,  
-#             "urgent": analysis.urgent,
-#             "start": analysis.created_at.isoformat() + "Z",
-#             "updated_at": analysis.updated_at.isoformat() + "Z" 
-#         }
-#         return jsonify(result), 200
+        result = {
+            "request_id": analysis.request_id,
+            "lab_id": analysis.lab_id,
+            "patient_id": analysis.patient_id,
+            "result": analysis.status,  
+            "urgent": analysis.urgent,
+            "created_at": analysis.created_at,
+            "updated_at": analysis.updated_at
+        }
+        return jsonify(result), 200
     
-#     except Exception as e:
-#         return jsonify({"error": f"An unknown error occurred: {str(e)}"}), 500
+    except Exception as e:
+        return jsonify({"error": f"An unknown error occurred: {str(e)}"}), 500
 
 
 @api.route('/analysis', methods=['POST'])
@@ -214,30 +215,52 @@ def imgPost():
         lab_id = request.args.get('lab_id')
         urgent = request.args.get('urgent')
         if patient_id and not re.fullmatch(r'\d{11}', patient_id):
-            return jsonify({"error": "Invalid patient_id. It must be an 11-digit number."}), 400
+            return jsonify({"error": "invalid_patient_id"}), 400
         if not lab_id:
-                return jsonify({"error": "lab_id is required"}), 400
+                return jsonify({"error": "missing_lab_id"}), 400
 
         image_data = request.json.get('image')
+
+        if image_data not in valid_labs:
+            return jsonify({"error": "not a valid lab"}), 400
         if not image_data:
             return jsonify({"error": "Image data is required"}), 400
         
-        # Remove the 'data:image/jpeg;base64,' prefix if it exists
         if image_data.startswith('data:image/jpeg;base64,'):
             image_data = image_data.replace('data:image/jpeg;base64,', '')
 
-        # Decode the Base64 string
         img_data = base64.b64decode(image_data)
 
-        # Convert the byte data to an image
         image = Image.open(BytesIO(img_data))
+        if not os.path.exists('images'):
+            os.makedirs('images')
 
-        # Save the image as a .jpg file
         image.save('images/image_output.jpg', 'JPEG')
+        result = subprocess.run(
+        ["docker-compose", "exec", "analysis-engine", "./overflowengine", 
+         "--input", "/app/images/image_output.jpg", "--output", "/app/output/output_location.txt"],
+        capture_output=True, text=True
+        )
+        
+        # if result.returncode != 0:
+        #     return jsonify({
+        #         "error": "Error in analysis engine", 
+        #         "details": result.stderr
+        #     }), 500
+
+        print(f"Analysis Engine Output: {result.stdout}")
+
+        output_file_path = '/app/output/output_location.txt'
+        if os.path.exists(output_file_path):
+            with open(output_file_path, 'r') as output_file:
+                output_data = output_file.read()
+        else:
+            return jsonify({"error": "Analysis result not found"}), 404
 
         data = coughDatabase(
             lab_id=lab_id,
             patient_id=patient_id,
+            status = output_data,
             created_at=datetime.utcnow(),
             updated_at=datetime.utcnow(),
         )
@@ -248,6 +271,43 @@ def imgPost():
         db.session.rollback()
         return jsonify({"error": "Database error", "message": str(e)}), 500
 
+@api.route('/api/v1/analysis', methods=['PUT'])
+def update_lab():
+    try:
+        request_id = request.args.get('request_id')
+        lab_id = request.args.get('lab_id')
+        if not request_id or not lab_id:
+            return jsonify({"error": "Both request_id and lab_id are required."}), 400
+        
+        try:
+            uuid.UUID(request_id)
+        except ValueError:
+            return jsonify({"error": "Invalid request_id format."}), 400
+
+        analysis_job = coughDatabase.query.filter_by(request_id=request_id).first()
+        if not analysis_job:
+            return jsonify({"error": "Analysis request identifier does not correspond to any submitted analysis requests."}), 404
+
+        if lab_id not in valid_labs:
+            return jsonify({"error": "Invalid lab identifier."}), 400
+
+        analysis_job['lab_id'] = lab_id
+        analysis_job['updated_at'] = "datetime.utcnow()"  
+
+        db.session.commit()
+
+        return jsonify({
+            "request_id": analysis_job['request_id'],
+            "lab_id": analysis_job['lab_id'],
+            "patient_id": analysis_job['patient_id'],
+            "result": analysis_job['result'],
+            "urgent": analysis_job['urgent'],
+            "created_at": analysis_job['created_at'],
+            "updated_at": analysis_job['updated_at']
+        }), 200
+
+    except Exception as e:
+        return jsonify({"error": f"An unknown error occurred: {str(e)}"}), 500
     
 
 @api.route('/addData', methods=['POST'])
@@ -257,8 +317,25 @@ def create_add():
         lab_id = request.json.get('lab_id'),
         status = request.json.get('status'),
         patient_id = request.json.get('patient_id')
-        
     )
     db.session.add(data)
     db.session.commit()
     return jsonify(data.to_dict()), 201
+
+
+valid_labs = {
+    "4CT24811", "4CT41211", "4CT41221", "4CT41231", "4CT41232", "4CT41651",
+    "4CT42131", "4CT42132", "4CT42133", "4CT42134", "4CT42801", "4CT42851",
+    "4CT42852", "4CT42853", "4CT43111", "4CT45151", "4CT45521", "4CT45811",
+    "4CT46601", "ACL24851", "ACL40121", "ACL40131", "ACL40191", "ACL40201",
+    "ACL40691", "ACL41141", "ACL41151", "ACL41221", "ACL42071", "ACL42151",
+    "ACL42161", "ACL42162", "ACL42163", "ACL42171", "ACL42231", "ACL42801",
+    "ACL45091", "ACL45092", "ACL45561", "ACL45581", "ACL45582", "HAC26021",
+    "QHD40011", "QML40671", "QML41011", "QML41201", "QML41202", "QML41203",
+    "QML45701", "QML45702", "QML45703", "QML45704", "QML46551", "QML46552",
+    "QML46701", "QML46702", "QML46703", "QML47001", "QML47002", "QML47011",
+    "QML47012", "QML47401", "QML47402", "QML47403", "QML47404", "QML47405",
+    "QML48021", "QML48022", "QML48121", "QML48122", "QML48123", "QML48201",
+    "QML48251", "QML48601", "QML48771", "QML48791", "SNP40011", "SNP40651",
+    "SNP43051", "SNP45701"
+}
