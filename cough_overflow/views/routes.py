@@ -13,9 +13,10 @@ import uuid
 
 api = Blueprint('api', __name__, url_prefix='/api/v1')
 
+
 @api.route('/health')
 def health():
-    return jsonify({"Status":"ok paaji"})
+    return jsonify({"Status":"ok "})
 
 
 @api.route('/labs/results/<string:lab_id>', methods=['GET'])
@@ -228,7 +229,7 @@ def imgPost():
 
         image_data = request.json.get('image')
 
-        if image_data not in valid_labs:
+        if lab_id not in valid_labs:
             return jsonify({"error": "invalid_lab_id"}), 400
         if not image_data:
             return jsonify({"error": "Image data is required"}), 400
@@ -244,16 +245,11 @@ def imgPost():
 
         image.save('images/image_output.jpg', 'JPEG')
         result = subprocess.run(
-        ["docker-compose", "exec", "analysis-engine", "./overflowengine", 
-         "--input", "/app/images/image_output.jpg", "--output", "/app/output/output_location.txt"],
+            ["docker", "compose", "exec","analysis-engine", "./overflowengine",
+             "--input", "/app/images/image_output.jpg",     "--output", "/app/output"
+             "output_location.txt"],
         capture_output=True, text=True
         )
-        
-        # if result.returncode != 0:
-        #     return jsonify({
-        #         "error": "Error in analysis engine", 
-        #         "details": result.stderr
-        #     }), 500
 
         print(f"Analysis Engine Output: {result.stdout}")
 

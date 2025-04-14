@@ -15,6 +15,6 @@
       SQLALCHEMY_DATABASE_URI: "postgresql:\ 
        //administrator:verySecretPassword@database:5432/cough_overflow" 
     ports: 
-      - "8080:8080" 
+      - "80:80" 
     depends_on: 
       - database
