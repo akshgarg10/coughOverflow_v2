@@ -16,5 +16,4 @@ RUN pipx run poetry install --no-root
 
 COPY cough_overflow cough_overflow
 
-CMD ["bash", "-c", "sleep 10 && pipx run poetry run flask --app cough_overflow run \ 
-   --host 0.0.0.0 --port 80"]
+CMD ["bash", "-c", "sleep 10 && pipx run poetry run flask --app cough_overflow run --host 0.0.0.0 --port 5000"]

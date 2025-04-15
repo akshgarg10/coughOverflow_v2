@@ -11,5 +11,5 @@ echo "Waiting for the service to start..."
 # sleep 30
 
 # Check if the service is running
-curl -f http://localhost:80/health && echo "Service is running!" || echo "Service failed to start."
+curl -f http://localhost:5000/health && echo "Service is running!" || echo "Service failed to start."
 
