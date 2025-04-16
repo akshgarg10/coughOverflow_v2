@@ -94,7 +94,7 @@ output "cough-url" {
 }
 
 resource "local_file" "url" {
-    content  = "http://my-url/"  # Replace this string with a URL from your Terraform.
+    content  = "http://${data.aws_network_interface.ecs_task_eni.association[0].public_ip}:5000/"  # Replace this string with a URL from your Terraform.
     filename = "./api.txt"
 }
 
@@ -218,12 +218,30 @@ resource "aws_ecs_service" "coughoverflow" {
    task_definition = aws_ecs_task_definition.coughoverflow.arn 
    desired_count = 1 
    launch_type = "FARGATE" 
+   enable_ecs_managed_tags = true #added
  
    network_configuration { 
     subnets = data.aws_subnets.private.ids 
     security_groups = [aws_security_group.coughoverflow.id] 
     assign_public_ip = true 
    } 
+}
+
+data "aws_network_interface" "ecs_task_eni" {
+    depends_on = [aws_ecs_service.coughoverflow]
+    filter {
+        name   = "tag:aws:ecs:serviceName"
+        values = ["${aws_ecs_service.coughoverflow.name}"]
+    }
+
+    filter {
+        name   = "tag:aws:ecs:clusterName"
+        values = ["${aws_ecs_cluster.coughoverflow.name}"]
+    }
+}
+
+output "coughoverflow_public_ip" {
+    value = data.aws_network_interface.ecs_task_eni.association[0].public_ip
 }
 
 resource "aws_security_group" "coughoverflow" { 
