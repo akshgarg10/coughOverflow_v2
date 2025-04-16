@@ -99,6 +99,7 @@ resource "local_file" "url" {
 }
 
 locals { 
+    image = "${aws_ecr_repository.coughoverflow.repository_url}:latest"
     database_username = "administrator" 
     database_password = "foobarbaz12345" # This is bad! 
 } 
