@@ -18,10 +18,3 @@ chmod +x local.sh
 
 # Run the script
 ./local.sh
-
-# Run the Docker container (replace this with your actual image)
-# Assuming you have built and tagged your Docker image (replace <your_image_name>)
-# docker run -d -p 5000:5000 <your_image_name>
-
-# Optionally, you can check if the container is running
-# docker ps
