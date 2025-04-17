@@ -229,7 +229,7 @@ resource "aws_ecs_service" "coughoverflow" {
 
 resource "time_sleep" "wait_for_eni" {
   depends_on = [aws_ecs_service.coughoverflow]
-  create_duration = "60s"
+  create_duration = "20s"
 }
 
 data "aws_network_interface" "ecs_task_eni" {
