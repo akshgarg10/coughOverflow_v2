@@ -94,7 +94,7 @@ output "cough-url" {
 }
 
 resource "local_file" "url" {
-    content  = "http://${data.aws_network_interface.ecs_task_eni.association[0].public_ip}:5000/"  # Replace this string with a URL from your Terraform.
+    content  = "http://${data.aws_network_interface.ecs_task_eni.association[0].public_ip}:5000/"
     filename = "./api.txt"
 }
 
@@ -227,22 +227,24 @@ resource "aws_ecs_service" "coughoverflow" {
    } 
 }
 
+resource "time_sleep" "wait_for_eni" {
+  depends_on = [aws_ecs_service.coughoverflow]
+  create_duration = "60s"
+}
+
 data "aws_network_interface" "ecs_task_eni" {
-    depends_on = [aws_ecs_service.coughoverflow]
+    depends_on = [time_sleep.wait_for_eni]
     filter {
         name   = "tag:aws:ecs:serviceName"
-        values = ["${aws_ecs_service.coughoverflow.name}"]
+        values = [aws_ecs_service.coughoverflow.name]
     }
 
     filter {
         name   = "tag:aws:ecs:clusterName"
-        values = ["${aws_ecs_cluster.coughoverflow.name}"]
+        values = [aws_ecs_cluster.coughoverflow.name]
     }
 }
 
-output "coughoverflow_public_ip" {
-    value = data.aws_network_interface.ecs_task_eni.association[0].public_ip
-}
 
 resource "aws_security_group" "coughoverflow" { 
     name = "coughoverflow" 
@@ -269,9 +271,6 @@ resource "aws_security_group" "coughoverflow" {
         cidr_blocks = ["0.0.0.0/0"] 
     } 
 }
-
-
-
 
 
 # ECR initializing below
