@@ -93,10 +93,10 @@ output "cough-url" {
     value = aws_instance.cough-server.public_ip 
 }
 
-resource "local_file" "url" {
-    content  = "http://${data.aws_network_interface.ecs_task_eni.association[0].public_ip}:5000/"
-    filename = "./api.txt"
-}
+# resource "local_file" "url" {
+#     content  = "http://${data.aws_network_interface.ecs_task_eni.association[0].public_ip}:5000/"
+#     filename = "./api.txt"
+# }
 
 locals { 
     image = "${aws_ecr_repository.coughoverflow.repository_url}:latest"
@@ -184,7 +184,7 @@ resource "aws_ecs_task_definition" "coughoverflow" {
             "image": "${local.image}", 
             "cpu": 1024, 
             "memory": 2048, 
-            "name": "cough", 
+            "name": "coughoverflow", 
             "networkMode": "awsvpc", 
             "portMappings": [ 
                 { 
@@ -201,7 +201,7 @@ resource "aws_ecs_task_definition" "coughoverflow" {
             "logConfiguration": { 
                 "logDriver": "awslogs", 
                 "options": { 
-                    "awslogs-group": "/coughoverflow/cough",
+                    "awslogs-group": "/coughoverflow/coughoverflow",
                     "awslogs-region": "us-east-1",
                     "awslogs-stream-prefix": "ecs",
                     "awslogs-create-group": "true"
@@ -225,24 +225,12 @@ resource "aws_ecs_service" "coughoverflow" {
     security_groups = [aws_security_group.coughoverflow.id] 
     assign_public_ip = true 
    } 
-}
 
-resource "time_sleep" "wait_for_eni" {
-  depends_on = [aws_ecs_service.coughoverflow]
-  create_duration = "20s"
-}
-
-data "aws_network_interface" "ecs_task_eni" {
-    depends_on = [time_sleep.wait_for_eni]
-    filter {
-        name   = "tag:aws:ecs:serviceName"
-        values = [aws_ecs_service.coughoverflow.name]
-    }
-
-    filter {
-        name   = "tag:aws:ecs:clusterName"
-        values = [aws_ecs_cluster.coughoverflow.name]
-    }
+   load_balancer { 
+    target_group_arn = aws_lb_target_group.coughoverflow.arn 
+    container_name   = "coughoverflow" 
+    container_port   = 5000 
+  }
 }
 
 
