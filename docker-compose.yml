@@ -1,20 +1,23 @@
- services: 
-   database: 
-    image: postgres:latest 
-    restart: always 
-    environment: 
-      POSTGRES_PASSWORD: verySecretPassword 
-      POSTGRES_USER: administrator 
+version: "3.8"
+
+services:
+  database:
+    image: postgres:latest
+    restart: always
+    environment:
+      POSTGRES_PASSWORD: verySecretPassword
+      POSTGRES_USER: administrator
       POSTGRES_DB: cough_overflow
-    volumes: 
-      - ./data/db:/var/lib/postgresql/data 
-   app: 
-    build: . 
-    restart: always 
-    environment: 
-      SQLALCHEMY_DATABASE_URI: "postgresql:\ 
-       //administrator:verySecretPassword@database:5432/cough_overflow" 
-    ports: 
-      - "5000:5000" 
-    depends_on: 
-      - database
+    volumes:
+      - ./data/db:/var/lib/postgresql/data
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile  # Use your existing Dockerfile here
+    restart: always
+    environment:
+      SQLALCHEMY_DATABASE_URI: "postgresql://administrator:verySecretPassword@database:5432/cough_overflow"
+    ports:
+      - "5000:5000"
+    command: ["bash", "-c", "sleep 10 && ./overflowengine & pipx run poetry run flask --app cough_overflow run --host 0.0.0.0 --port 5000"]

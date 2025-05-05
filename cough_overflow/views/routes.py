@@ -21,69 +21,89 @@ def health():
 
 @api.route('/labs/results/<string:lab_id>', methods=['GET'])
 def jobs(lab_id):
-    cough_table = coughDatabase.query.filter_by(lab_id=lab_id)
+    try:
+        cough_table = coughDatabase.query.filter_by(lab_id=lab_id)
 
-    if not cough_table.first():
-        return jsonify({"error": "Lab identifier does not correspond to a known lab"}), 404
+        if lab_id not in valid_labs:
+                return jsonify({"error": "Lab identifier does not correspond to a known lab"}), 404
 
-    allowed_params = {"limit", "offset", "start", "end", "patient_id", "status", "urgent"}
-    received_params = set(request.args.keys())
+        if not cough_table.first():
+            return jsonify({"error": "Lab identifier does not correspond to a known lab"}), 404
 
-    invalid_params = received_params - allowed_params
-    if invalid_params:
-        return jsonify({"error": f"Invalid parameters are being passed: {', '.join(invalid_params)}"}), 400
-    
-    start = request.args.get('start')
-    end = request.args.get('end')
-    patient_id = request.args.get('patient_id')
-    status = request.args.get('status')
-    urgent = request.args.get('urgent', type=bool)
-    limit = request.args.get('limit', type=int, default=100)
-    offset = request.args.get('offset', type=int, default=0)
+        allowed_params = {"limit", "offset", "start", "end", "patient_id", "status", "urgent"}
+        received_params = set(request.args.keys())
 
-    if patient_id and not re.fullmatch(r'\d{11}', patient_id):
-        return jsonify({"error": "Invalid patient_id. It must be an 11-digit number."}), 400
-    
-    allowed_status = {"pending", "covid", "h5n1", "healthy", "failed"}
+        invalid_params = received_params - allowed_params
+        if invalid_params:
+            return jsonify({"error": f"Invalid parameters are being passed: {', '.join(invalid_params)}"}), 400
+        
+        start = request.args.get('start')
+        end = request.args.get('end')
+        patient_id = request.args.get('patient_id')
+        status = request.args.get('status')
+        urgent = request.args.get('urgent', type=bool)
+        limit = request.args.get('limit', type=int, default=100)
+        offset = request.args.get('offset', type=int, default=0)
 
-    if status and status not in allowed_status:
-        return jsonify ({"error":"extra status is there"}), 400
+        if limit <= 0 or limit > 1000:
+                return jsonify({"error": "Limit must be between 1 and 1000"}), 400
+        if offset < 0:
+                return jsonify({"error": "Offset must be non-negative"}), 400
 
-    RFC3339_REGEX = r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$'
+        if patient_id and not re.fullmatch(r'\d{11}', patient_id):
+            return jsonify({"error": "Invalid patient_id. It must be an 11-digit number."}), 400
+        
+        allowed_status = {"pending", "covid", "h5n1", "healthy", "failed"}
 
-    if start:
-        if not re.match(RFC3339_REGEX, start):
-            return jsonify({"error": "Invalid start date format. Must be in RFC3339 format."}), 400
-        start_date = datetime.fromisoformat(start.replace("Z", "+00:00"))
-        cough_table = cough_table.filter(coughDatabase.start >= start_date)
-    if end:
-        if not re.match(RFC3339_REGEX, end):
-            return jsonify({"error": "Invalid end date format. Must be in RFC3339 format."}), 400
-        end_date = datetime.fromisoformat(end.replace("Z", "+00:00"))
-        cough_table = cough_table.filter(coughDatabase.end <= end_date)
-    if patient_id:
-        cough_table = cough_table.filter(coughDatabase.patient_id==patient_id)
-    if status:
-        cough_table = cough_table.filter(coughDatabase.status==status)
-    if urgent:
-        cough_table = cough_table.filter(coughDatabase.urgent == urgent)
+        if status and status not in allowed_status:
+            return jsonify ({"error":"extra status is there"}), 400
 
-    cough_table = cough_table.limit(limit).offset(offset)
-    results = cough_table.all()
-    return jsonify([result.to_dict() for result in results]), 200
+        RFC3339_REGEX = r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$'
+
+        if start:
+            if not re.match(RFC3339_REGEX, start):
+                return jsonify({"error": "Invalid start date format. Must be in RFC3339 format."}), 400
+            start_date = datetime.fromisoformat(start.replace("Z", "+00:00"))
+            cough_table = cough_table.filter(coughDatabase.start >= start_date)
+        if end:
+            if not re.match(RFC3339_REGEX, end):
+                return jsonify({"error": "Invalid end date format. Must be in RFC3339 format."}), 400
+            end_date = datetime.fromisoformat(end.replace("Z", "+00:00"))
+            cough_table = cough_table.filter(coughDatabase.end <= end_date)
+        if patient_id:
+            cough_table = cough_table.filter(coughDatabase.patient_id==patient_id)
+        if status:
+            cough_table = cough_table.filter(coughDatabase.status==status)
+        if urgent:
+            cough_table = cough_table.filter(coughDatabase.urgent == urgent)
+
+        cough_table = cough_table.limit(limit).offset(offset)
+        results = cough_table.all()
+        formatted_results = [{
+                "request_id": result.request_id,
+                "lab_id": result.lab_id,
+                "patient_id": result.patient_id,
+                "result": result.status,
+                "urgent": result.urgent,
+                "created_at": result.created_at.strftime('%Y-%m-%dT%H:%M:%SZ') if result.created_at else None,
+                "updated_at": result.updated_at.strftime('%Y-%m-%dT%H:%M:%SZ') if result.updated_at else None
+            } for result in results]
+
+        return jsonify(formatted_results), 200
+    except Exception as e:
+        return jsonify({"error": "An unknown error occurred"}), 500
+
 
 
 @api.route('/labs/results/<string:lab_id>/summary', methods=['GET'])
 def getSummary(lab_id):
     try:
-        # if lab_id not in valid_labs:
-        #     return jsonify({"error": "Invalid lab identifier."}), 404
+
+        if lab_id not in valid_labs:
+            return jsonify({"error": "Lab identifier does not correspond to a known lab"}), 404
         
         summary_data = coughDatabase.query.filter_by(lab_id=lab_id)
 
-        if not summary_data.first():
-            return jsonify({"error": "Lab identifier does not correspond to a known lab"}), 404
-        
         allowed_params = {"start", "end"}
         received_params = set(request.args.keys())
 
@@ -121,9 +141,9 @@ def getSummary(lab_id):
             "urgent": summary_data.filter_by(urgent=True).count(),
             "generated_at": generated_at_2
         }
-        return jsonify (result), 200
+        return jsonify(result), 200
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "An unknown error occurred"}), 500
 
 @api.route('/labs', methods=['GET'])
 def getLabs():
@@ -135,59 +155,74 @@ def getLabs():
         return jsonify(lab_identifiers), 200
 
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "An unknown error occurred"}), 500
 
 
 @api.route('/patients/results>', methods=['GET'])
 def getData():
-    patient_id = request.args.get('patient_id')
+    try:
+        patient_id = request.args.get('patient_id')
     
-    if not patient_id:
-        return jsonify({"error": "patient id is required"}), 400
-    
-    if patient_id and not re.fullmatch(r'\d{11}', patient_id):
-        return jsonify({"error": "Invalid patient_id. It must be an 11-digit number."}), 400
-    
-    cough_table = coughDatabase.query.filter_by(patient_id = patient_id)
-    start = request.args.get('start')
-    end = request.args.get('end')
-    status = request.args.get('status')
-    urgent = request.args.get('urgent', type=bool)
+        if not patient_id:
+            return jsonify({"error": "patient id is required"}), 400
+        
+        if patient_id and not re.fullmatch(r'\d{11}', patient_id):
+            return jsonify({"error": "Invalid patient_id. It must be an 11-digit number."}), 400
+        
+        cough_table = coughDatabase.query.filter_by(patient_id=patient_id)
+        start = request.args.get('start')
+        end = request.args.get('end')
+        status = request.args.get('status')
+        urgent = request.args.get('urgent', type=bool)
 
-    if not cough_table.first():
-        return jsonify({"error": "Patient identifier does not correspond to a known patient"}), 404
+        if not cough_table.first():
+            return jsonify({"error": "Patient identifier does not correspond to a known patient"}), 404
 
-    allowed_params = {"patient_id", "start", "end", "status", "urgent"}
-    received_params = set(request.args.keys())
+        allowed_params = {"patient_id", "start", "end", "status", "urgent"}
+        received_params = set(request.args.keys())
 
-    invalid_params = received_params - allowed_params
-    if invalid_params:
-        return jsonify({"error": f"Invalid parameters are being passed: {', '.join(invalid_params)}"}), 400
+        invalid_params = received_params - allowed_params
+        if invalid_params:
+            return jsonify({"error": f"Invalid parameters are being passed: {', '.join(invalid_params)}"}), 400
 
-    RFC3339_REGEX = r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$'
-    if start:
-        if not re.match(RFC3339_REGEX, start):
-            return jsonify({"error": "Invalid start date format. Must be in RFC3339 format."}), 400
-        start_date = datetime.fromisoformat(start.replace("Z", "+00:00"))
-        cough_table = cough_table.filter(coughDatabase.start >= start_date)
-    if end:
-        if not re.match(RFC3339_REGEX, end):
-            return jsonify({"error": "Invalid end date format. Must be in RFC3339 format."}), 400
-        end_date = datetime.fromisoformat(end.replace("Z", "+00:00"))
-        cough_table = cough_table.filter(coughDatabase.end <= end_date)
+        RFC3339_REGEX = r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$'
+        if start:
+            if not re.match(RFC3339_REGEX, start):
+                return jsonify({"error": "Invalid start date format. Must be in RFC3339 format."}), 400
+            start_date = datetime.fromisoformat(start.replace("Z", "+00:00"))
+            cough_table = cough_table.filter(coughDatabase.start >= start_date)
+        if end:
+            if not re.match(RFC3339_REGEX, end):
+                return jsonify({"error": "Invalid end date format. Must be in RFC3339 format."}), 400
+            end_date = datetime.fromisoformat(end.replace("Z", "+00:00"))
+            cough_table = cough_table.filter(coughDatabase.end <= end_date)
 
-    allowed_status = {"pending", "covid", "h5n1", "healthy", "failed"}
+        allowed_status = {"pending", "covid", "h5n1", "healthy", "failed"}
 
-    if status and status not in allowed_status:
-        return jsonify ({"error":"extra status is there"}), 400
-    
-    if status:
-        cough_table = cough_table.filter(coughDatabase.status==status)
-    if urgent:
-        cough_table = cough_table.filter(coughDatabase.urgent == urgent)
+        if status and status not in allowed_status:
+            return jsonify ({"error":"extra status is there"}), 400
+        
+        if status:
+            cough_table = cough_table.filter(coughDatabase.status==status)
+        if urgent:
+            cough_table = cough_table.filter(coughDatabase.urgent == urgent)
 
-    results = cough_table.all()
-    return jsonify([result.to_dict() for result in results]), 200
+        results = cough_table.all()
+        
+        formatted_results = [{
+            "request_id": result.request_id,
+            "lab_id": result.lab_id,
+            "patient_id": result.patient_id,
+            "result": result.status,
+            "urgent": result.urgent,
+            "created_at": result.created_at.strftime('%Y-%m-%dT%H:%M:%SZ') if result.created_at else None,
+            "updated_at": result.updated_at.strftime('%Y-%m-%dT%H:%M:%SZ') if result.updated_at else None
+        } for result in results]
+
+        return jsonify(formatted_results), 200
+
+    except Exception as e:
+        return jsonify({"error": "An unknown error occurred"}), 500
 
 
 @api.route('/analysis', methods=['GET'])
@@ -195,7 +230,12 @@ def getAnalysis():
     try:
         request_id = request.args.get('request_id')
         if not request_id:
-            return jsonify({"error": "request_id is required"}), 404
+            return jsonify({"error": "request_id is required"}), 400
+        
+        try:
+            uuid.UUID(request_id)
+        except ValueError:
+            return jsonify({"error": "Invalid request_id format"}), 404
 
         analysis = coughDatabase.query.filter_by(request_id=request_id).first()
         if not analysis:
@@ -205,15 +245,15 @@ def getAnalysis():
             "request_id": analysis.request_id,
             "lab_id": analysis.lab_id,
             "patient_id": analysis.patient_id,
-            "result": analysis.status,  
+            "result": analysis.status,
             "urgent": analysis.urgent,
-            "created_at": analysis.created_at,
-            "updated_at": analysis.updated_at
+            "created_at": analysis.created_at.strftime('%a, %d %b %Y %H:%M:%S GMT'),
+            "updated_at": analysis.updated_at.strftime('%a, %d %b %Y %H:%M:%S GMT')
         }
         return jsonify(result), 200
     
     except Exception as e:
-        return jsonify({"error": f"An unknown error occurred: {str(e)}"}), 500
+        return jsonify({"error": "An unknown error occurred"}), 500
 
 
 @api.route('/analysis', methods=['POST'])
@@ -221,65 +261,106 @@ def imgPost():
     try:
         patient_id = request.args.get('patient_id')
         lab_id = request.args.get('lab_id')
-        urgent = request.args.get('urgent')
-        if patient_id and not re.fullmatch(r'\d{11}', patient_id):
+        urgent = request.args.get('urgent', type=bool, default=False)
+        
+        if not patient_id:
+            return jsonify({
+                "error": "missing_patient_id",
+                "detail": "Patient ID is required"
+            }), 400
+        if not re.fullmatch(r'\d{11}', patient_id):
             return jsonify({"error": "invalid_patient_id"}), 400
         if not lab_id:
-                return jsonify({"error": "missing_lab_id"}), 400
+            return jsonify({"error": "missing_lab_id"}), 400
+        
+        if not request.is_json:
+            return jsonify({"error": "Image data is required"}), 400
+
+        if not request.json or 'image' not in request.json:
+            return jsonify({"error": "Image data is required"}), 400
 
         image_data = request.json.get('image')
+        if not image_data:
+            return jsonify({"error": "Image data is required"}), 400
 
         if lab_id not in valid_labs:
             return jsonify({"error": "invalid_lab_id"}), 400
-        if not image_data:
-            return jsonify({"error": "Image data is required"}), 400
         
         if image_data.startswith('data:image/jpeg;base64,'):
             image_data = image_data.replace('data:image/jpeg;base64,', '')
 
-        img_data = base64.b64decode(image_data)
+        try:
+            image_bytes = base64.b64decode(image_data)
+        except Exception:
+            return jsonify({"error": "Invalid image data"}), 400
 
-        image = Image.open(BytesIO(img_data))
-        if not os.path.exists('images'):
-            os.makedirs('images')
+        image_size = len(image_bytes)
+        if image_size < 4096:  # 4KB
+            return jsonify({
+                "error": "image_size",
+                "detail": f"Image was too small (<4KB). Uploaded image size was {image_size} bytes."
+            }), 400
+        if image_size > 153600:  # 150KB
+            return jsonify({
+                "error": "image_size",
+                "detail": f"Image was too large (>150KB). Uploaded image size was {image_size} bytes."
+            }), 400
 
-        image.save('images/image_output.jpg', 'JPEG')
+        filename = f"/tmp/{uuid.uuid4()}.jpg"
+        with open(filename, "wb") as f:
+            f.write(image_bytes)
+
         result = subprocess.run(
-            ["docker", "compose", "exec","analysis-engine", "./overflowengine",
-             "--input", "/app/images/image_output.jpg",     "--output", "/app/output"
-             "output_location.txt"],
-        capture_output=True, text=True
+            [
+                "./overflowengine",
+                "--input", filename,
+                "--output", "/app/output.txt"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10
         )
+        # "--input", "/app/images/covid-19-5.jpg"
+        # ./overflowengine --input ./images/covid-19-5.jpg --output ./output_location.txt
 
-        print(f"Analysis Engine Output: {result.stdout}")
-
-        output_file_path = '/app/output/output_location.txt'
-        if os.path.exists(output_file_path):
-            with open(output_file_path, 'r') as output_file:
-                output_data = output_file.read()
-        else:
-            return jsonify({"error": "Analysis result not found"}), 404
+        # Read the output data from the container's output file
+        with open("/app/output.txt", "r") as output_file:
+            output_data = output_file.read().strip()
+            if output_data == "covid-19":
+                output_data = "covid"
+        # return jsonify({"analysis_result": output_data}), 200
 
         data = coughDatabase(
+            request_id=str(uuid.uuid4()),
             lab_id=lab_id,
             patient_id=patient_id,
-            status = output_data,
+            status=output_data,
+            urgent=urgent,
             created_at=datetime.utcnow(),
             updated_at=datetime.utcnow(),
         )
         db.session.add(data)
         db.session.commit()
-        return jsonify(data.to_dict()), 201
+        
+        return jsonify({
+            "id": data.request_id,
+            "lab_id": data.lab_id,
+            "patient_id": data.patient_id,
+            "result": data.status,
+            "urgent": data.urgent,
+            "created_at": data.created_at.strftime('%a, %d %b %Y %H:%M:%S GMT'),
+            "updated_at": data.updated_at.strftime('%a, %d %b %Y %H:%M:%S GMT')
+        }), 201
     except Exception as e:
         db.session.rollback()
-        return jsonify({"error": "Database error", "message": str(e)}), 500
+        return jsonify({"error": "An unknown error occurred"}), 500
 
-@api.route('analysis', methods=['PUT'])
+@api.route('/analysis', methods=['PUT'])
 def update_lab():
     try:
         request_id = request.args.get('request_id')
         lab_id = request.args.get('lab_id')
-        if not request_id :
+        if not request_id:
             return jsonify({"error": "request_id is required."}), 400
         if not lab_id:
             return jsonify({"error": "lab_id is required."}), 400
@@ -287,7 +368,7 @@ def update_lab():
         try:
             uuid.UUID(request_id)
         except ValueError:
-            return jsonify({"error": "Invalid request_id format."}), 400
+            return jsonify({"error": "Invalid request_id format."}), 404
 
         analysis_job = coughDatabase.query.filter_by(request_id=request_id).first()
         if not analysis_job:
@@ -296,36 +377,36 @@ def update_lab():
         if lab_id not in valid_labs:
             return jsonify({"error": "Invalid lab identifier."}), 400
 
-        analysis_job['lab_id'] = lab_id
-        analysis_job['updated_at'] = "datetime.utcnow()"  
-
+        analysis_job.lab_id = lab_id
+        analysis_job.updated_at = datetime.utcnow()
         db.session.commit()
 
-        return jsonify({
-            "request_id": analysis_job['request_id'],
-            "lab_id": analysis_job['lab_id'],
-            "patient_id": analysis_job['patient_id'],
-            "result": analysis_job['result'],
-            "urgent": analysis_job['urgent'],
-            "created_at": analysis_job['created_at'],
-            "updated_at": analysis_job['updated_at']
-        }), 200
+        response = {
+            "request_id": analysis_job.request_id,
+            "lab_id": analysis_job.lab_id,
+            "patient_id": analysis_job.patient_id,
+            "result": analysis_job.status,
+            "urgent": analysis_job.urgent,
+            "created_at": analysis_job.created_at.strftime('%a, %d %b %Y %H:%M:%S GMT'),
+            "updated_at": analysis_job.updated_at.strftime('%a, %d %b %Y %H:%M:%S GMT')
+        }
+        return jsonify(response), 200
 
     except Exception as e:
-        return jsonify({"error": f"An unknown error occurred: {str(e)}"}), 500
+        return jsonify({"error": "An unknown error occurred"}), 500
     
 
-@api.route('/addData', methods=['POST'])
-def create_add():
-    data = coughDatabase(
-        # request_id = request.json.get('request_id'),
-        lab_id = request.json.get('lab_id'),
-        status = request.json.get('status'),
-        patient_id = request.json.get('patient_id')
-    )
-    db.session.add(data)
-    db.session.commit()
-    return jsonify(data.to_dict()), 201
+# @api.route('/addData', methods=['POST'])
+# def create_add():
+#     data = coughDatabase(
+#         # request_id = request.json.get('request_id'),
+#         lab_id = request.json.get('lab_id'),
+#         status = request.json.get('status'),
+#         patient_id = request.json.get('patient_id')
+#     )
+#     db.session.add(data)
+#     db.session.commit()
+#     return jsonify(data.to_dict()), 201
 
 
 valid_labs = {
