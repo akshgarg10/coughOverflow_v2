@@ -24,8 +24,8 @@ def jobs(lab_id):
     try:
         cough_table = coughDatabase.query.filter_by(lab_id=lab_id)
 
-        if lab_id not in valid_labs:
-                return jsonify({"error": "Lab identifier does not correspond to a known lab"}), 404
+        # if lab_id not in valid_labs:
+        #         return jsonify({"error": "Lab identifier does not correspond to a known lab"}), 404
 
         if not cough_table.first():
             return jsonify({"error": "Lab identifier does not correspond to a known lab"}), 404
@@ -41,7 +41,8 @@ def jobs(lab_id):
         end = request.args.get('end')
         patient_id = request.args.get('patient_id')
         status = request.args.get('status')
-        urgent = request.args.get('urgent', type=bool)
+        # urgent = request.args.get('urgent', type=bool)
+        urgent = request.args.get('urgent')
         limit = request.args.get('limit', type=int, default=100)
         offset = request.args.get('offset', type=int, default=0)
 
@@ -74,11 +75,14 @@ def jobs(lab_id):
             cough_table = cough_table.filter(coughDatabase.patient_id==patient_id)
         if status:
             cough_table = cough_table.filter(coughDatabase.status==status)
-        if urgent:
+        if urgent is not None:
+            urgent = urgent.lower() == "true"
             cough_table = cough_table.filter(coughDatabase.urgent == urgent)
 
         cough_table = cough_table.limit(limit).offset(offset)
         results = cough_table.all()
+        if not results:
+            return jsonify({"message": "No results found for the specified criteria."}), 200
         formatted_results = [{
                 "request_id": result.request_id,
                 "lab_id": result.lab_id,
@@ -99,10 +103,15 @@ def jobs(lab_id):
 def getSummary(lab_id):
     try:
 
-        if lab_id not in valid_labs:
-            return jsonify({"error": "Lab identifier does not correspond to a known lab"}), 404
+        # if lab_id not in valid_labs:
+        #     return jsonify({"error": "Lab identifier does not correspond to a known lab"}), 404
         
         summary_data = coughDatabase.query.filter_by(lab_id=lab_id)
+        if summary_data.count() == 0:
+            return jsonify({"error": "No results found for the given lab ID"}), 404
+        
+        if not summary_data.first():
+            return jsonify({"error": "Lab identifier does not correspond to a known lab"}), 404
 
         allowed_params = {"start", "end"}
         received_params = set(request.args.keys())

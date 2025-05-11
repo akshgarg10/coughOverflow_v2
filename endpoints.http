@@ -30,7 +30,7 @@ Content-Type: application/json
 
 
 ###Post
-POST {{baseUrl}}/api/v1/analysis?lab_id=QML40671&patient_id=36295831522&urgent=false
+POST {{baseUrl}}/api/v1/analysis?patient_id=36295831522&lab_id=QML40671&urgent=false
 Content-Type: application/json
 
 {
